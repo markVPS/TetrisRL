@@ -167,6 +167,10 @@ def test_legal_actions_include_each_valid_rotation_and_column():
     assert 38 in actions
     assert 39 not in actions
 
+    # Callers receive a fresh list and cannot corrupt the cached result.
+    actions.clear()
+    assert len(legal_action_indices(board, make_piece("O"))) == 36
+
 
 def test_rotation_trims_padding_and_exposes_both_board_edges():
     board = [[0] * 10 for _ in range(24)]

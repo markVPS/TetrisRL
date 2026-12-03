@@ -178,11 +178,20 @@ def _simulate_meta_t_placement(
     landing_row = 0
     while not _collides(board, shape, column, landing_row + 1):
         landing_row += 1
+    return _lock_meta_t_placement(board, shape, column, landing_row)
+
+
+def _lock_meta_t_placement(
+    board: list[list[int]], shape: list[list[int]], column: int, row: int
+) -> tuple[list[list[int]], int] | None:
+    """Lock a piece at a recorded final position and clear completed lines."""
+    if row < 0 or _collides(board, shape, column, row):
+        return None
     placed = [row[:] for row in board]
     for row_offset, shape_row in enumerate(shape):
         for column_offset, cell in enumerate(shape_row):
             if cell:
-                placed[landing_row + row_offset][column + column_offset] = cell
+                placed[row + row_offset][column + column_offset] = cell
     remaining = [row for row in placed if any(cell == 0 for cell in row)]
     cleared = len(placed) - len(remaining)
     return [[0] * BOARD_WIDTH for _ in range(cleared)] + remaining, cleared
@@ -201,6 +210,30 @@ def _recorded_candidate(
     if rotation is None or column is None:
         return None
     result = _simulate_meta_t_placement(board, piece, rotation, column)
+    if result is None:
+        return None
+    candidate = Candidate(result[0], rotation, column, result[1])
+    return candidate if _matches_observed(candidate, row) else None
+
+
+def _recorded_locked_candidate(
+    board: list[list[int]], piece: CurrentPiece, row: dict[str, str]
+) -> Candidate | None:
+    """Replay a logged final position that this vertical-drop agent cannot reach.
+
+    Meta-T's ``zoid_row`` maps to the top row as ``20 - zoid_row``. Such a
+    placement may be a slide or tuck, so it preserves the known board chain but
+    is not emitted as a demonstration for the agent's smaller action space.
+    """
+    rotation = _integer(row.get("zoid_rot"))
+    column = _integer(row.get("zoid_col"))
+    recorded_row = _integer(row.get("zoid_row"))
+    if rotation is None or column is None or recorded_row is None:
+        return None
+    shape = _rotate_shape(piece.shape, rotation)
+    result = _lock_meta_t_placement(
+        board, shape, column, META_T_HEIGHT - recorded_row
+    )
     if result is None:
         return None
     candidate = Candidate(result[0], rotation, column, result[1])
@@ -253,6 +286,11 @@ def reconstruct_demonstrations(rows: Iterable[dict[str, str]]) -> tuple[list[dic
                     if _matches_observed(candidate, row)
                 ]
             if len(candidates) != 1:
+                bridge = _recorded_locked_candidate(board, piece, row)
+                if bridge is not None:
+                    stats["bridged_incompatible_action"] += 1
+                    board = bridge.board
+                    continue
                 stats["ambiguous" if candidates else "no_exact_match"] += 1
                 # We cannot safely recover a later board after this point.
                 break

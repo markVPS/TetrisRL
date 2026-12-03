@@ -5,6 +5,7 @@ Tetris environment for reinforcement learning.
 - render(): Renders the current state of the environment.
 
 """
+from functools import lru_cache
 import random
 
 from heuristics import evaluate_board
@@ -160,17 +161,31 @@ def _simulate_placement(
     )
 
 
-def legal_action_indices(board: list[list[int]], piece: CurrentPiece) -> list[int]:
-    """Return the rotation/column action indices that can be placed legally."""
-    
-    res = []
-
+@lru_cache(maxsize=20_000)
+def _cached_legal_action_indices(
+    board_key: tuple[tuple[int, ...], ...],
+    shape_key: tuple[tuple[int, ...], ...],
+) -> tuple[int, ...]:
+    board = [list(row) for row in board_key]
+    piece = CurrentPiece(
+        type="cached",
+        shape=[list(row) for row in shape_key],
+        x=0,
+        y=0,
+    )
+    result = []
     for rotation in range(4):
         for column in range(BOARD_WIDTH):
             if _simulate_placement(board, piece, rotation, column) is not None:
-                res.append(rotation * BOARD_WIDTH + column)
-    
-    return res
+                result.append(rotation * BOARD_WIDTH + column)
+    return tuple(result)
+
+
+def legal_action_indices(board: list[list[int]], piece: CurrentPiece) -> list[int]:
+    """Return cached legal rotation/column action indices for this state."""
+    board_key = tuple(tuple(1 if cell else 0 for cell in row) for row in board)
+    shape_key = tuple(tuple(1 if cell else 0 for cell in row) for row in piece.shape)
+    return list(_cached_legal_action_indices(board_key, shape_key))
 
 class TetrisEnv:
     def __init__(self, reward_mode: str = "heuristic"):

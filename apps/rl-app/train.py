@@ -82,27 +82,23 @@ def compute_loss(
     q_values = model(state_tensors).gather(1, action_tensors.unsqueeze(1)).squeeze(1)
 
     with torch.no_grad():
-        max_next_values = []
         next_q_values = target_model(next_state_tensors)
-        for index, (next_state, done) in enumerate(zip(next_states, dones)):
-            
-            if done:
-                max_next_values.append(0.0)
-                continue
+        legal_masks: list[list[bool]] = []
+        for next_state, done in zip(next_states, dones):
+            mask = [False] * next_q_values.shape[1]
+            if not done:
+                next_board, next_piece, _ = next_state
+                for action in legal_action_indices(next_board, next_piece):
+                    mask[action] = True
+            legal_masks.append(mask)
 
-            next_board, next_piece, _ = next_state
-            legal_actions = legal_action_indices(next_board, next_piece)
-            
-            if not legal_actions:
-                max_next_values.append(0.0)
-                continue
-
-            masked_q_values = torch.full_like(next_q_values[index], float("-inf"))
-            masked_q_values[legal_actions] = next_q_values[index, legal_actions]
-            max_next_values.append(float(masked_q_values.max().item()))
-
-        max_next_q_values = torch.tensor(
-            max_next_values, dtype=torch.float32, device=device
+        legal_mask = torch.tensor(legal_masks, dtype=torch.bool, device=device)
+        masked_next_q_values = next_q_values.masked_fill(~legal_mask, float("-inf"))
+        max_next_q_values = masked_next_q_values.max(dim=1).values
+        max_next_q_values = torch.where(
+            legal_mask.any(dim=1),
+            max_next_q_values,
+            torch.zeros_like(max_next_q_values),
         )
         target_q_values = reward_tensors + gamma * max_next_q_values * (1 - done_tensors)
 

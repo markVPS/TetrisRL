@@ -62,3 +62,16 @@ def test_converter_accepts_a_single_unique_placement(tmp_path):
     assert stats["episode_rows"] == 2
     assert stats["samples_written"] == 2
     assert output_path.exists()
+
+
+def test_bridges_unreachable_recorded_lock_then_keeps_compatible_move():
+    rows = [
+        row(1, "O", "I", zoid_rot="0", zoid_col="0", zoid_row="3", cleared="0", all_ht="6", max_ht="3", min_ht="0", mean_ht="0.6", full_cells="4", pits="2"),
+        row(2, "I", "T", zoid_rot="0", zoid_col="2", zoid_row="1", cleared="0", all_ht="10", max_ht="3", min_ht="0", mean_ht="1.0", full_cells="8", pits="2"),
+    ]
+
+    samples, stats = reconstruct_demonstrations(rows)
+
+    assert stats["bridged_incompatible_action"] == 1
+    assert stats["accepted"] == 1
+    assert len(samples) == 1

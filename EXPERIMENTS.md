@@ -68,15 +68,37 @@ episodes are counted and excluded.
 | Stage | Result |
 | --- | --- |
 | Meta-T episode summaries read | 271,865 |
-| Replayed placements verified and retained | 2,169 |
-| Ambiguous placements excluded | 1,826 |
-| Incompatible placements excluded | 320 |
-| Behavior-cloning split | 1,736 train / 433 validation |
+| Initially verified placements | 2,169 |
+| Incompatible actions replayed only to preserve later board state | 97 |
+| Additional compatible placements recovered after those bridges | 107 |
+| Final usable placements | 2,276 |
+| Games stopped at an ambiguous row | 1,867 |
+| Games stopped at an incompatible row | 277 |
+| Original behavior-cloning split | 1,736 train / 433 validation |
 | Ten-epoch held-out exact-placement accuracy | 39.5% |
 
 The retained placements are emulator-replayed and feature-verified—not filled
-in with predicted board cells. This is a small first baseline, so its accuracy
-is useful as a comparison point, not yet a measure of game-playing strength.
+in with predicted board cells. When a logged final position is verifiable but
+cannot be reached by this agent's vertical-drop action space, the converter now
+uses it only to preserve the board for later rows. It never teaches that
+unavailable action. This raised usable placements from 2,169 to 2,276.
+
+### Matched 500-game comparison (December 3, 2026)
+
+Both policies were trained for 500 simulated games with the same seed and then
+evaluated greedily on the same 100 unseen piece sequences (seeds 1000–1099).
+
+| Policy | Mean pieces | Median pieces | Mean lines | Maximum lines |
+| --- | ---: | ---: | ---: | ---: |
+| 500 simulated games only | 15.68 | 15 | 0.01 | 1 |
+| 2,169 human placements, then 500 simulated games | 12.51 | 12 | 0.00 | 0 |
+
+The human-initialized policy survived longer on 12 sequences, tied on 11, and
+survived for fewer pieces on 77. Both models are effectively failing to clear
+lines. Because ordinary steps accumulate negative heuristic reward, shorter
+games can produce a numerically less-negative total reward; the fine-tuning run
+therefore drifted toward earlier failure. Fix and validate the reward objective
+before scaling demonstration training.
 
 ```powershell
 cd apps/rl-app
