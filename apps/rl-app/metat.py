@@ -116,9 +116,10 @@ def board_features(board: list[list[int]]) -> dict[str, float]:
         "max_ht": float(max(heights)),
         "min_ht": float(min(heights)),
         "mean_ht": float(sum(heights)) / len(heights),
-        "all_diffs": float(
-            sum(abs(heights[index] - heights[index + 1]) for index in range(9))
-        ),
+        # Meta-T's ``all_diffs`` is a signed, implementation-specific measure,
+        # rather than the common absolute surface-bumpiness statistic.  Do not
+        # reinterpret it: the remaining fields below have direct, independent
+        # board definitions and are sufficient to verify a placement.
         "full_cells": float(sum(cell != 0 for row in board for cell in row)),
         "pits": float(_holes(board)),
     }

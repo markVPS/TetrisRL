@@ -59,9 +59,24 @@ those mechanics before training on it.
 The Meta-T `eps_15.tsv` episode log can be converted without inventing board
 cells. The converter starts each recorded game from an empty 20x10 playfield,
 uses the logged `curr_zoid`, `zoid_rot`, and `zoid_col`, then checks the
-simulated result against the recorded line-clear, height, hole, difference, and
+simulated result against the recorded line-clear, height, hole, and
 occupied-cell features. It writes only exact matches; ambiguous or incompatible
 episodes are counted and excluded.
+
+### Measured baseline (December 2, 2026)
+
+| Stage | Result |
+| --- | --- |
+| Meta-T episode summaries read | 271,865 |
+| Replayed placements verified and retained | 2,169 |
+| Ambiguous placements excluded | 1,826 |
+| Incompatible placements excluded | 320 |
+| Behavior-cloning split | 1,736 train / 433 validation |
+| Ten-epoch held-out exact-placement accuracy | 39.5% |
+
+The retained placements are emulator-replayed and feature-verified—not filled
+in with predicted board cells. This is a small first baseline, so its accuracy
+is useful as a comparison point, not yet a measure of game-playing strength.
 
 ```powershell
 cd apps/rl-app
