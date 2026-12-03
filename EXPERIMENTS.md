@@ -86,3 +86,42 @@ python demonstrations.py data/metat_verified.json --epochs 20
 
 The replay conversion is CPU-bound. PyTorch training will use CUDA automatically
 when a compatible GPU installation is available.
+
+## Reproducible evaluation
+
+Training can now write per-episode metrics and evaluate the policy on the same
+seeded piece sequences at fixed intervals:
+
+```python
+from pathlib import Path
+from train import train_tetris_agent
+
+train_tetris_agent(
+    episodes=500,
+    initial_checkpoint_path=Path("models/tetris_checkpoint.pth"),
+    checkpoint_path=Path("models/tetris_finetuned.pth"),
+    evaluation_interval=25,
+    evaluation_episodes=20,
+    report_path=Path("reports/metat_finetuned.json"),
+    seed=0,
+)
+```
+
+Existing checkpoints can be compared independently on identical games:
+
+```powershell
+python evaluate.py models/original.pth models/tetris_finetuned.pth `
+  --games 20 --max-steps 5000 --output reports/comparison.json
+```
+
+Reports include every game's seed, pieces survived, lines cleared, and reward,
+plus mean, median, minimum, and maximum summaries.
+
+On the tested Windows/Python 3.14 system, the RTX 4070 is enabled with the
+official CUDA 13.0 wheel:
+
+```powershell
+python -m pip install --upgrade torch==2.14.1 `
+  --index-url https://download.pytorch.org/whl/cu130
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+```

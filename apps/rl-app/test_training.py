@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+import json
 
 from env import (
     STEP_PENALTY,
@@ -180,14 +181,22 @@ def test_rotation_trims_padding_and_exposes_both_board_edges():
 
 def test_one_episode_training(tmp_path):
     checkpoint = tmp_path / "checkpoint.pth"
+    report_path = tmp_path / "report.json"
 
-    train_tetris_agent(
+    report = train_tetris_agent(
         episodes=1,
         batch_size=4,
         checkpoint_path=checkpoint,
         max_steps_per_episode=25,
+        report_path=report_path,
+        seed=7,
+        evaluation_interval=1,
+        evaluation_episodes=1,
     )
 
     assert checkpoint.exists()
     state_dict = torch.load(checkpoint, map_location="cpu", weights_only=True)
     assert state_dict["layers.4.weight"].shape == (40, 64)
+    assert report["training"][0]["episode"] == 1
+    assert report["evaluations"][0]["after_episode"] == 1
+    assert json.loads(report_path.read_text())["configuration"]["seed"] == 7

@@ -1,3 +1,4 @@
+import json
 import random
 from pathlib import Path
 import torch
@@ -115,7 +116,11 @@ def train_tetris_agent(
     max_steps_per_episode: int = 5_000,
     epsilon_min: float = 0.01,
     epsilon_decay: float = 0.995,
-) -> None:
+    evaluation_interval: int = 0,
+    evaluation_episodes: int = 10,
+    report_path: Path | None = None,
+    seed: int | None = None,
+) -> dict[str, object]:
     """
     Train the Tetris agent.
     
@@ -127,19 +132,28 @@ def train_tetris_agent(
         batch_size: Size of the mini-batch for optimization.
         checkpoint_path: Path to save the model checkpoint.
         initial_checkpoint_path: Path to load the initial model checkpoint.
-        evaluation_interval: Interval (in episodes) for evaluating the agent.
+        evaluation_interval: Interval in episodes; zero disables evaluation.
         evaluation_episodes: Number of episodes for evaluation.
         max_steps_per_episode: Maximum steps per episode.
         epsilon_min: Minimum exploration rate.
         epsilon_decay: Multiplicative decay applied after each episode.
 
     Returns:
-        None
+        JSON-serializable training and evaluation metrics.
     """
     if not 0.0 <= epsilon_min <= 1.0:
         raise ValueError("epsilon_min must be between 0 and 1")
     if not 0.0 < epsilon_decay <= 1.0:
         raise ValueError("epsilon_decay must be greater than 0 and at most 1")
+    if evaluation_interval < 0 or evaluation_episodes < 1:
+        raise ValueError(
+            "evaluation_interval must be non-negative and evaluation_episodes positive"
+        )
+    if seed is not None:
+        random.seed(seed)
+        torch.manual_seed(seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed)
     
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device}")
@@ -165,6 +179,26 @@ def train_tetris_agent(
 
     epsilon = 1.0
     optimization_steps = 0
+    report: dict[str, object] = {
+        "configuration": {
+            "episodes": episodes,
+            "batch_size": batch_size,
+            "max_steps_per_episode": max_steps_per_episode,
+            "epsilon_min": epsilon_min,
+            "epsilon_decay": epsilon_decay,
+            "evaluation_interval": evaluation_interval,
+            "evaluation_episodes": evaluation_episodes,
+            "seed": seed,
+            "device": str(device),
+            "initial_checkpoint": (
+                str(initial_checkpoint_path.resolve())
+                if initial_checkpoint_path is not None
+                else None
+            ),
+        },
+        "training": [],
+        "evaluations": [],
+    }
 
     print("Starting training loop...")
     for episode in range(episodes):
@@ -259,6 +293,36 @@ def train_tetris_agent(
             f"| avg_loss={loss_display} | reward={episode_reward:.4f} | avg_reward={episode_reward/episode_steps if episode_steps > 0 else 0:.4f} "
             f"| lines={episode_lines} | pieces={episode_steps}"
         )
+        report["training"].append(
+            {
+                "episode": episode + 1,
+                "epsilon": epsilon,
+                "average_loss": average_loss,
+                "reward": episode_reward,
+                "average_reward": (
+                    episode_reward / episode_steps if episode_steps else 0.0
+                ),
+                "lines": episode_lines,
+                "pieces": episode_steps,
+                "optimization_steps": optimization_steps,
+            }
+        )
+        if evaluation_interval and (episode + 1) % evaluation_interval == 0:
+            from evaluate import evaluate_model
+
+            evaluation = evaluate_model(
+                model,
+                range(evaluation_episodes),
+                max_steps_per_game=max_steps_per_episode,
+            )
+            report["evaluations"].append(
+                {"after_episode": episode + 1, **evaluation}
+            )
+            print(
+                "Evaluation "
+                f"| mean_lines={evaluation['lines']['mean']:.3f} "
+                f"| mean_pieces={evaluation['pieces']['mean']:.3f}"
+            )
 
     if checkpoint_path is None:
         checkpoint_path = (
@@ -267,6 +331,12 @@ def train_tetris_agent(
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(model.state_dict(), checkpoint_path)
     print(f"Training completed. Saved checkpoint to {checkpoint_path}")
+    report["checkpoint"] = str(checkpoint_path.resolve())
+    if report_path is not None:
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(f"Saved training report to {report_path}")
+    return report
 
 
 if __name__ == "__main__":
