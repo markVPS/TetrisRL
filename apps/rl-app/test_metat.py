@@ -64,6 +64,28 @@ def test_converter_accepts_a_single_unique_placement(tmp_path):
     assert output_path.exists()
 
 
+def test_converter_can_filter_by_player_criterion(tmp_path):
+    rows = [
+        row(1, "I", "O", zoid_rot="0", zoid_col="0", criterion="40000", cleared="0", all_ht="4", max_ht="1", min_ht="0", mean_ht="0.4", full_cells="4", pits="0"),
+        {**row(1, "I", "O", zoid_rot="0", zoid_col="0", criterion="1000", cleared="0", all_ht="4", max_ht="1", min_ht="0", mean_ht="0.4", full_cells="4", pits="0"), "SID": "2"},
+    ]
+    input_path = tmp_path / "eps.tsv"
+    output_path = tmp_path / "demonstrations.json"
+    with input_path.open("w", newline="", encoding="utf-8") as destination:
+        writer = csv.DictWriter(destination, fieldnames=list(rows[0]), delimiter="\t")
+        writer.writeheader()
+        writer.writerows(rows)
+
+    stats = convert_meta_t(
+        input_path, output_path, minimum_criterion_score=35_000
+    )
+
+    assert stats["source_episode_rows"] == 2
+    assert stats["episode_rows"] == 1
+    assert stats["players"] == 1
+    assert stats["samples_written"] == 1
+
+
 def test_bridges_unreachable_recorded_lock_then_keeps_compatible_move():
     rows = [
         row(1, "O", "I", zoid_rot="0", zoid_col="0", zoid_row="3", cleared="0", all_ht="6", max_ht="3", min_ht="0", mean_ht="0.6", full_cells="4", pits="2"),

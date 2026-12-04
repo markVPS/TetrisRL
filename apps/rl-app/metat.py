@@ -309,18 +309,33 @@ def reconstruct_demonstrations(rows: Iterable[dict[str, str]]) -> tuple[list[dic
     return samples, stats
 
 
-def convert_meta_t(input_path: Path, output_path: Path) -> dict[str, int]:
+def convert_meta_t(
+    input_path: Path,
+    output_path: Path,
+    *,
+    minimum_criterion_score: float | None = None,
+) -> dict[str, int]:
     rows = read_episode_rows(input_path)
+    source_rows = len(rows)
+    if minimum_criterion_score is not None:
+        rows = [
+            row
+            for row in rows
+            if (_number(row.get("criterion")) or 0.0) >= minimum_criterion_score
+        ]
     samples, stats = reconstruct_demonstrations(rows)
     payload = {
         "version": 1,
         "source": "Meta-T episode summary log",
         "verification": "exact match against recorded board summary features",
+        "minimum_criterion_score": minimum_criterion_score,
         "samples": samples,
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(payload), encoding="utf-8")
+    stats["source_episode_rows"] = source_rows
     stats["episode_rows"] = len(rows)
+    stats["players"] = len({row.get("SID", "") for row in rows})
     stats["samples_written"] = len(samples)
     return dict(stats)
 
@@ -329,8 +344,28 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Convert verified Meta-T placements")
     parser.add_argument("input", type=Path, help="Path to eps_15.tsv")
     parser.add_argument("output", type=Path, help="Destination demonstration JSON")
+    parser.add_argument(
+        "--minimum-sixth-root-criterion",
+        type=float,
+        help="Keep players at or above this sixth-root criterion score",
+    )
     args = parser.parse_args()
-    print(json.dumps(convert_meta_t(args.input, args.output), indent=2, sort_keys=True))
+    minimum_criterion_score = (
+        args.minimum_sixth_root_criterion**6
+        if args.minimum_sixth_root_criterion is not None
+        else None
+    )
+    print(
+        json.dumps(
+            convert_meta_t(
+                args.input,
+                args.output,
+                minimum_criterion_score=minimum_criterion_score,
+            ),
+            indent=2,
+            sort_keys=True,
+        )
+    )
 
 
 if __name__ == "__main__":

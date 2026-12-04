@@ -100,9 +100,38 @@ games can produce a numerically less-negative total reward; the fine-tuning run
 therefore drifted toward earlier failure. Fix and validate the reward objective
 before scaling demonstration training.
 
+### High-skill player filter (December 3, 2026)
+
+The source analysis defines its strongest group as the 27 players with a
+sixth-root criterion score of at least 5.725, a cutoff associated with reaching
+level 9 at least once. Applying that published cutoff left 45,618 raw placement
+rows and produced 218 verified placements compatible with this action space.
+
+Before reinforcement learning, the high-skill behavior clone survived for 25.80
+pieces on average, compared with 24.49 for the all-player behavior clone. It won
+the paired survival comparison 53–42 with 5 ties, but cleared fewer lines (0.01
+versus 0.05 per game).
+
+After the same 500-game fine-tuning run, all three policies were evaluated on
+the same 100 unseen sequences:
+
+| Policy | Mean pieces | Median pieces | Mean lines | Maximum lines |
+| --- | ---: | ---: | ---: | ---: |
+| 500 simulated games only | 15.68 | 15 | 0.01 | 1 |
+| All-player human placements, then 500 games | 12.51 | 12 | 0.00 | 0 |
+| Top-27-player placements, then 500 games | 15.36 | 15 | 0.00 | 0 |
+
+The top-player policy beat the all-player policy on 75 sequences, tied on 9,
+and lost on 16. Against simulation-only training it was effectively even: 44
+wins, 11 ties, and 45 losses. Filtering removes harmful low-skill examples, but
+the small 218-placement subset and the misaligned reinforcement objective still
+limit performance.
+
 ```powershell
 cd apps/rl-app
 python metat.py path/to/eps_15.tsv data/metat_verified.json
+python metat.py path/to/eps_15.tsv data/metat_high_skill.json `
+  --minimum-sixth-root-criterion 5.725
 python demonstrations.py data/metat_verified.json --epochs 20
 ```
 
